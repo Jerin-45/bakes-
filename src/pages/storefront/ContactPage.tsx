@@ -1,10 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { Button, Card, Container, Input, SectionHeading, Textarea } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 export function ContactPage() {
-  useDocumentTitle('Custom Orders & Contact');
+  useDocumentTitle('Support & Custom Inquiries');
+  const [searchParams] = useSearchParams();
+  const orderRef = searchParams.get('order') ?? '';
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -60,7 +63,7 @@ export function ContactPage() {
                 </h3>
                 <p className="text-sm text-espresso/75">
                   This foundation build previews the inquiry experience. Backend submission via
-                  Supabase will be wired in the next integration phase.
+                  Firebase Cloud Functions can be connected when ready.
                 </p>
                 <Button type="button" variant="secondary" onClick={() => setSubmitted(false)}>
                   Send Another Note
@@ -73,13 +76,22 @@ export function ContactPage() {
                   <Input label="Email Address" type="email" placeholder="ananya@example.com" required />
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Input label="Occasion / Event" placeholder="Birthday, Wedding Favour, Corporate" />
-                  <Input label="Estimated Box Count" type="number" min={1} defaultValue={10} />
+                  <Input
+                    label="Occasion / Order Reference"
+                    defaultValue={orderRef ? `Order Support: ${orderRef}` : ''}
+                    placeholder="Birthday, Wedding Favour, or Order ID"
+                  />
+                  <Input label="Estimated Box Count" type="number" min={1} defaultValue={1} />
                 </div>
                 <Textarea
-                  label="Flavour Preferences &amp; Dietary Notes"
+                  label="Message, Order Question or Flavour Notes"
                   rows={4}
-                  placeholder="Share preferred brownies, blondies, eggless requests, or delivery dates..."
+                  defaultValue={
+                    orderRef
+                      ? `Hello The Sweet Fix team, I would like assistance regarding order ${orderRef}: `
+                      : ''
+                  }
+                  placeholder="Share your question, preferred brownies, blondies, or delivery dates..."
                 />
                 <Button type="submit" variant="primary" size="md">
                   Submit Gifting Inquiry

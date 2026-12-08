@@ -1,30 +1,119 @@
-import { useState } from 'react';
-import { ArrowRight, CheckCircle2, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Minus,
+  Plus,
+  ShoppingBag,
+  Tag,
+  Ticket,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ImageWithSkeleton } from '@/components/common';
 import { Badge, Button, Card, Container, Divider, SectionHeading } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatCategoryLabel, formatCurrency } from '@/lib/formatters';
+import { isFirebaseConfigured } from '@/lib/firebase';
+import {
+  validateCartWithBackend,
+  type BackendCartPricing,
+} from '@/services/promotionsService';
 
 export function CartPage() {
   useDocumentTitle('Your Order Bag');
+  const navigate = useNavigate();
+  const { user } = useAuth();
   const { items, updateQuantity, removeItem, clearCart } = useCart();
   const { products } = useCatalog();
-  const [checkoutNotice, setCheckoutNotice] = useState(false);
+
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [backendPricing, setBackendPricing] = useState<BackendCartPricing | null>(null);
+  const [couponFeedback, setCouponFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   const detailedItems = items
     .map((entry) => {
-      const product = products.find((p) => p.id === entry.productId);
+      const product = products.find((p) => p.dbId === entry.productId);
       return product ? { ...entry, product } : null;
     })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-  const subtotal = detailedItems.reduce(
+  const fallbackSubtotal = detailedItems.reduce(
     (sum, item) => sum + item.product.offerPrice * item.quantity,
     0
   );
+
+  const runBackendPricing = useCallback(
+    async (codeToValidate: string | null) => {
+      if (!user || !isFirebaseConfigured || detailedItems.length === 0) {
+        setBackendPricing(null);
+        return;
+      }
+
+      setValidatingCoupon(true);
+      try {
+        const res = await validateCartWithBackend(codeToValidate);
+        if (codeToValidate && !res.valid) {
+          setCouponFeedback({ type: 'error', text: res.message });
+          setAppliedCoupon(null);
+          // Re-price without invalid coupon so automatic offers still show
+          const cleanRes = await validateCartWithBackend(null);
+          setBackendPricing(cleanRes);
+        } else {
+          setBackendPricing(res);
+          if (codeToValidate && res.valid) {
+            setCouponFeedback({ type: 'success', text: res.message });
+          }
+        }
+      } catch (err) {
+        setCouponFeedback({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Unable to validate pricing on server.',
+        });
+      } finally {
+        setValidatingCoupon(false);
+      }
+    },
+    [user, detailedItems.length]
+  );
+
+  useEffect(() => {
+    void runBackendPricing(appliedCoupon);
+  }, [runBackendPricing, appliedCoupon, items]);
+
+  const handleApplyCoupon = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setCouponFeedback(null);
+    const cleaned = couponInput.trim().toUpperCase();
+    if (!cleaned) {
+      setCouponFeedback({ type: 'error', text: 'Enter a coupon code to apply.' });
+      return;
+    }
+    setAppliedCoupon(cleaned);
+    await runBackendPricing(cleaned);
+  };
+
+  const handleRemoveCoupon = async () => {
+    setCouponInput('');
+    setAppliedCoupon(null);
+    setCouponFeedback(null);
+    await runBackendPricing(null);
+  };
+
+  const displaySubtotal = backendPricing ? backendPricing.subtotal : fallbackSubtotal;
+  const displayDiscount = backendPricing ? backendPricing.discountAmount : 0;
+  const displayDelivery = backendPricing ? backendPricing.deliveryFee : 0;
+  const displayTotal = backendPricing ? backendPricing.finalTotal : fallbackSubtotal;
 
   return (
     <div className="py-12 sm:py-16">
@@ -32,7 +121,7 @@ export function CartPage() {
         <SectionHeading
           eyebrow="Order Bag"
           title="Your Sweet Fix Selection"
-          description="Review your opening-offer bakes and quantities. Online payment & checkout will connect in the upcoming phase."
+          description="Prices, active offers, and coupon codes are verified securely by Firebase Cloud Functions."
         />
 
         {detailedItems.length === 0 ? (
@@ -44,8 +133,7 @@ export function CartPage() {
               Your bake bag is currently empty
             </h2>
             <p className="mt-2 max-w-md text-sm text-espresso/75">
-              Browse our 11 opening-offer brownies, blondies, and assorted brownie boxes to build
-              your order.
+              Browse our brownies, blondies, and assorted brownie boxes to build your order.
             </p>
             <div className="mt-7 flex flex-wrap justify-center gap-3">
               <Button to="/menu" variant="primary">
@@ -80,7 +168,7 @@ export function CartPage() {
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone="linen">{formatCategoryLabel(product.category)}</Badge>
-                        <span className="text-[11px] font-mono text-espresso/60">{product.id}</span>
+                        <span className="font-mono text-[11px] text-espresso/60">{product.id}</span>
                       </div>
                       <Link
                         to={`/product/${product.slug}`}
@@ -99,7 +187,7 @@ export function CartPage() {
                       <button
                         type="button"
                         aria-label={`Decrease quantity of ${product.name}`}
-                        onClick={() => updateQuantity(product.id, quantity - 1)}
+                        onClick={() => void updateQuantity(product.dbId, quantity - 1)}
                         className="inline-flex h-8 w-8 items-center justify-center text-espresso hover:text-caramel cursor-pointer"
                       >
                         <Minus className="h-3.5 w-3.5" />
@@ -111,7 +199,10 @@ export function CartPage() {
                         type="button"
                         aria-label={`Increase quantity of ${product.name}`}
                         onClick={() =>
-                          updateQuantity(product.id, Math.min(product.stockQuantity, quantity + 1))
+                          void updateQuantity(
+                            product.dbId,
+                            Math.min(product.stockQuantity, quantity + 1)
+                          )
                         }
                         className="inline-flex h-8 w-8 items-center justify-center text-espresso hover:text-caramel cursor-pointer"
                       >
@@ -126,7 +217,7 @@ export function CartPage() {
                     <button
                       type="button"
                       aria-label={`Remove ${product.name}`}
-                      onClick={() => removeItem(product.id)}
+                      onClick={() => void removeItem(product.dbId)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-full text-espresso/60 transition hover:bg-linen hover:text-espresso cursor-pointer"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -136,7 +227,7 @@ export function CartPage() {
               ))}
 
               <div className="flex justify-end">
-                <Button type="button" variant="ghost" size="sm" onClick={clearCart}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => void clearCart()}>
                   Clear Bag
                 </Button>
               </div>
@@ -144,21 +235,108 @@ export function CartPage() {
 
             <Card surface="linen" className="h-fit space-y-5 lg:col-span-4">
               <h2 className="font-serif text-2xl font-semibold text-espresso">Order Summary</h2>
+
+              {/* Coupon Input */}
+              <form onSubmit={(e) => void handleApplyCoupon(e)} className="space-y-2">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-espresso">
+                  <Ticket className="h-3.5 w-3.5 text-caramel" />
+                  Apply Coupon Code
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                    placeholder="e.g. SWEETFIX15"
+                    className="min-w-0 flex-1 rounded-xl border border-espresso/20 bg-ivory px-3 py-2 font-mono text-xs text-espresso placeholder:font-sans placeholder:text-espresso/45 focus:border-caramel focus:outline-none"
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="sm"
+                    disabled={validatingCoupon}
+                  >
+                    {validatingCoupon ? '...' : 'Apply'}
+                  </Button>
+                </div>
+
+                {appliedCoupon && backendPricing?.appliedCouponCode && (
+                  <div className="flex items-center justify-between rounded-lg bg-ivory px-3 py-1.5 text-xs">
+                    <span className="font-mono font-semibold text-caramel">
+                      {backendPricing.appliedCouponCode} applied
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void handleRemoveCoupon()}
+                      aria-label="Remove coupon"
+                      className="text-espresso/60 hover:text-espresso cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {couponFeedback && (
+                  <p
+                    className={
+                      couponFeedback.type === 'success'
+                        ? 'flex items-start gap-1.5 text-xs font-medium text-caramel'
+                        : 'flex items-start gap-1.5 text-xs font-medium text-espresso'
+                    }
+                  >
+                    {couponFeedback.type === 'success' ? (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-caramel" />
+                    ) : (
+                      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-caramel" />
+                    )}
+                    <span>{couponFeedback.text}</span>
+                  </p>
+                )}
+              </form>
+
+              <Divider />
+
               <div className="space-y-2.5 text-sm">
                 <div className="flex justify-between text-espresso/80">
-                  <span>Opening-Offer Subtotal</span>
-                  <span className="font-medium text-espresso">{formatCurrency(subtotal)}</span>
+                  <span>Subtotal</span>
+                  <span className="font-medium text-espresso">{formatCurrency(displaySubtotal)}</span>
                 </div>
+
+                {displayDiscount > 0 && (
+                  <div className="flex justify-between text-caramel font-medium">
+                    <span className="inline-flex items-center gap-1">
+                      <Tag className="h-3.5 w-3.5" />
+                      {backendPricing?.appliedCouponCode ??
+                        backendPricing?.appliedOfferTitle ??
+                        'Offer Discount'}
+                    </span>
+                    <span>− {formatCurrency(displayDiscount)}</span>
+                  </div>
+                )}
+
                 <div className="flex justify-between text-espresso/80">
-                  <span>Delivery / Pickup</span>
-                  <span className="text-xs text-espresso/65">Calculated at checkout</span>
+                  <span>
+                    Delivery{' '}
+                    {backendPricing?.deliveryZoneName
+                      ? `(${backendPricing.deliveryZoneName})`
+                      : ''}
+                  </span>
+                  <span className="text-xs text-espresso/75">
+                    {backendPricing?.freeDelivery
+                      ? 'Free Delivery Applied'
+                      : displayDelivery > 0
+                        ? formatCurrency(displayDelivery)
+                        : 'Select delivery / pickup at checkout'}
+                  </span>
                 </div>
               </div>
+
               <Divider />
+
               <div className="flex items-baseline justify-between">
-                <span className="text-sm font-semibold text-espresso">Estimated Total</span>
+                <span className="text-sm font-semibold text-espresso">Backend-Verified Total</span>
                 <span className="font-serif text-2xl font-semibold text-espresso">
-                  {formatCurrency(subtotal)}
+                  {formatCurrency(displayTotal)}
                 </span>
               </div>
 
@@ -167,21 +345,13 @@ export function CartPage() {
                 variant="primary"
                 size="lg"
                 fullWidth
-                onClick={() => setCheckoutNotice(true)}
+                onClick={() =>
+                  navigate('/checkout', { state: { couponCode: appliedCoupon ?? '' } })
+                }
               >
-                Proceed to Order Checkout
+                Proceed to Checkout
                 <ArrowRight className="h-4 w-4" />
               </Button>
-
-              {checkoutNotice && (
-                <div className="flex items-start gap-2 rounded-xl border border-caramel/35 bg-ivory p-3 text-xs text-espresso">
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-caramel" />
-                  <span>
-                    Order placement &amp; payment integration will be connected in the upcoming
-                    backend phase.
-                  </span>
-                </div>
-              )}
             </Card>
           </div>
         )}

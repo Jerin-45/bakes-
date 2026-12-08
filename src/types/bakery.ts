@@ -3,7 +3,10 @@ export type ProductCategory = 'brownies' | 'blondies' | 'assorted-boxes';
 export type DietaryTag = 'Signature' | 'Opening Offer' | 'Bestseller' | 'Eggless Option';
 
 export interface Product {
+  /** Human-readable SKU such as TSF-001 */
   id: string;
+  /** Database UUID primary key from public.products */
+  dbId: string;
   slug: string;
   name: string;
   images: string[];
@@ -17,10 +20,13 @@ export interface Product {
   portionSize: string | null;
   originalPrice: number | null;
   offerPrice: number;
+  productionCost: number | null;
   stockQuantity: number;
   isAvailable: boolean;
   preparationTime: string | null;
   isFeatured: boolean;
+  isActive: boolean;
+  isArchived: boolean;
   tags: DietaryTag[];
 }
 

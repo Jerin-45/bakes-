@@ -1,15 +1,28 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Skeleton } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 
 /**
- * Route guard separating the Customer Storefront from the Admin Portal.
- * Currently checks local preview session state; designed to swap directly
- * to Supabase Auth session verification in the backend integration phase.
+ * Route guard protecting /admin/* routes.
+ * Verifies both an authenticated Firebase session AND an active 'admin' document
+ * in Cloud Firestore at admins/{uid} (role === 'admin' && active === true).
  */
 export function AdminGuard() {
   const location = useLocation();
-  const hasSession = sessionStorage.getItem('tsf_admin_session') === 'active';
+  const { user, isAdmin, isLoading } = useAuth();
 
-  if (!hasSession) {
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ivory p-6">
+        <div className="w-full max-w-sm space-y-3">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !isAdmin) {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
   }
 

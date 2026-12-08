@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isActiveAdmin() {
+      return request.auth != null && (
+        request.auth.token.role == 'admin' ||
+        (
+          firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid)) &&
+          firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
+          firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    // Public product images (active admin upload only, max 5 MB, JPEG/PNG/WebP)
+    match /product-images/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isActiveAdmin()
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Private invoices (only owner or active admin can read; only active admin/Cloud Functions write)
+    match /invoices/{userId}/{fileName} {
+      allow read: if (request.auth != null && request.auth.uid == userId) || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+  }
+}

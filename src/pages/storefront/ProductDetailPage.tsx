@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ImageWithSkeleton, ProductCard } from '@/components/common';
-import { Badge, Button, Card, Container, Divider, SectionHeading } from '@/components/ui';
+import { Badge, Button, Card, Container, Divider, SectionHeading, Skeleton } from '@/components/ui';
 import { useCart } from '@/context/CartContext';
 import { useCatalog } from '@/context/CatalogContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
@@ -25,25 +25,58 @@ import {
   formatCategoryLabel,
   formatCurrency,
 } from '@/lib/formatters';
+import { fetchProductBySlug } from '@/services/catalogService';
+import type { Product } from '@/types';
 
 export function ProductDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { products } = useCatalog();
+  const { products, isLoading: catalogLoading, isConfigured } = useCatalog();
   const { addItem } = useCart();
 
-  const product = products.find((item) => item.slug === slug);
+  const cachedProduct =
+    products.find((item) => item.isActive && !item.isArchived && item.slug === slug) ?? null;
+  const [fetchedProduct, setFetchedProduct] = useState<Product | null>(null);
+  const [singleLoading, setSingleLoading] = useState(false);
+
+  const product = cachedProduct ?? fetchedProduct;
+
   const [selectedImageIdx, setSelectedImageIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [addedNotice, setAddedNotice] = useState(false);
 
-  useDocumentTitle(product ? product.name : 'Bake Not Found');
+  useDocumentTitle(product ? product.name : 'Bake Details');
 
   useEffect(() => {
     setSelectedImageIdx(0);
     setQuantity(1);
     setAddedNotice(false);
-  }, [slug]);
+
+    if (!cachedProduct && slug && isConfigured) {
+      setSingleLoading(true);
+      fetchProductBySlug(slug)
+        .then((res) => setFetchedProduct(res))
+        .catch(() => setFetchedProduct(null))
+        .finally(() => setSingleLoading(false));
+    }
+  }, [slug, cachedProduct, isConfigured]);
+
+  if (catalogLoading || singleLoading) {
+    return (
+      <Container size="wide" className="py-12 sm:py-16">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <Skeleton className="aspect-square w-full rounded-3xl lg:col-span-6" />
+          <div className="space-y-4 lg:col-span-6">
+            <Skeleton className="h-8 w-40 rounded-full" />
+            <Skeleton className="h-12 w-3/4 rounded-xl" />
+            <Skeleton className="h-24 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-2xl" />
+            <Skeleton className="h-12 w-full rounded-full" />
+          </div>
+        </div>
+      </Container>
+    );
+  }
 
   if (!product) {
     return (
@@ -51,7 +84,9 @@ export function ProductDetailPage() {
         <div className="mx-auto max-w-md space-y-4">
           <h1 className="font-serif text-3xl font-semibold text-espresso">Bake Not Found</h1>
           <p className="text-sm text-espresso/75">
-            This item could not be found in our opening-offer catalogue.
+            {isConfigured
+              ? 'This item could not be found in our Cloud Firestore catalogue.'
+              : 'Connect Firebase in .env.local and run the Firestore seed script to view live products.'}
           </p>
           <Button to="/menu" variant="primary">
             Back to Full Menu
@@ -67,19 +102,25 @@ export function ProductDetailPage() {
   const activeImage = product.images[selectedImageIdx] ?? product.images[0] ?? '/images/hero-brownies.jpg';
 
   const relatedProducts = products
-    .filter((item) => item.id !== product.id && item.category === product.category)
+    .filter(
+      (item) =>
+        item.isActive &&
+        !item.isArchived &&
+        item.dbId !== product.dbId &&
+        item.category === product.category
+    )
     .slice(0, 3);
 
   const handleAddToCart = () => {
     if (!inStock) return;
-    addItem(product.id, quantity);
+    void addItem(product.dbId, quantity);
     setAddedNotice(true);
   };
 
-  const handleBuyNow = () => {
+  const handleBuyNow = async () => {
     if (!inStock) return;
-    addItem(product.id, quantity);
-    navigate('/cart');
+    await addItem(product.dbId, quantity);
+    navigate('/checkout');
   };
 
   return (
@@ -125,7 +166,6 @@ export function ProductDetailPage() {
                 )}
               </div>
 
-              {/* Thumbnail Selector */}
               {product.images.length > 1 && (
                 <div className="flex flex-wrap gap-3">
                   {product.images.map((imgUrl, idx) => (
@@ -234,7 +274,10 @@ export function ProductDetailPage() {
                     </button>
                   </div>
                   <span className="text-xs text-espresso/70">
-                    Subtotal: <strong className="text-espresso">{formatCurrency(product.offerPrice * quantity)}</strong>
+                    Subtotal:{' '}
+                    <strong className="text-espresso">
+                      {formatCurrency(product.offerPrice * quantity)}
+                    </strong>
                   </span>
                 </div>
 
@@ -254,7 +297,7 @@ export function ProductDetailPage() {
                     variant="primary"
                     size="lg"
                     disabled={!inStock}
-                    onClick={handleBuyNow}
+                    onClick={() => void handleBuyNow()}
                   >
                     <Zap className="h-4 w-4" />
                     Buy Now
@@ -279,7 +322,7 @@ export function ProductDetailPage() {
 
               <Divider />
 
-              {/* Product Specifications (Unconfirmed Fields Clearly Marked) */}
+              {/* Product Specifications */}
               <div className="grid gap-4 sm:grid-cols-2">
                 <Card surface="ivory" className="space-y-1.5 p-4">
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-caramel uppercase">
@@ -329,7 +372,6 @@ export function ProductDetailPage() {
           </div>
         </div>
 
-        {/* Related Products */}
         {relatedProducts.length > 0 && (
           <div className="space-y-8 border-t border-espresso/12 pt-12">
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -350,7 +392,7 @@ export function ProductDetailPage() {
 
             <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
               {relatedProducts.map((rel, idx) => (
-                <ProductCard key={rel.id} product={rel} index={idx} />
+                <ProductCard key={rel.dbId} product={rel} index={idx} />
               ))}
             </div>
           </div>

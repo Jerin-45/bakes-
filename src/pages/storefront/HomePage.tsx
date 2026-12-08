@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
   Award,
@@ -28,8 +28,18 @@ import {
   SectionHeading,
   Textarea,
 } from '@/components/ui';
+import { cn } from '@/lib/cn';
 import { useCatalog } from '@/context/CatalogContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { formatCurrency } from '@/lib/formatters';
+import { fetchPublicActiveOffers, type PublicOffer } from '@/services/promotionsService';
+
+interface NavigatorWithConnection extends Navigator {
+  connection?: {
+    saveData?: boolean;
+    effectiveType?: string;
+  };
+}
 
 const PRODUCT_CATEGORIES = [
   {
@@ -58,39 +68,6 @@ const PRODUCT_CATEGORIES = [
     to: '/boxes',
     image: '/images/assorted-box.jpg',
     cta: 'Shop Boxes',
-  },
-];
-
-const SPECIAL_OFFERS = [
-  {
-    badge: 'Opening Offer · 15% Off',
-    code: 'SWEETFIX15',
-    title: 'First Assorted Box Welcome',
-    description:
-      'Enjoy 15% off your very first Box of 6 or Box of 12—crafted fresh to order from our home studio.',
-    ctaLabel: 'Explore Boxes',
-    to: '/boxes',
-    surface: 'espresso' as const,
-  },
-  {
-    badge: 'Complimentary Upgrade',
-    code: 'GIFTNOTE',
-    title: 'Handwritten Wax-Sealed Tasting Card',
-    description:
-      'Every assorted gift box booked this month includes a complimentary linen tasting card and satin ribbon.',
-    ctaLabel: 'Shop Gifting',
-    to: '/menu?category=assorted-boxes',
-    surface: 'linen' as const,
-  },
-  {
-    badge: 'Weekend Quartet Bundle',
-    code: 'SWEETPAIR',
-    title: 'Pair Any Brownie & Blondie Box',
-    description:
-      'Reserve any fudge brownie quartet alongside a caramel blondie quartet for cozy weekend sharing.',
-    ctaLabel: 'Build Your Pair',
-    to: '/menu',
-    surface: 'ivory' as const,
   },
 ];
 
@@ -147,18 +124,58 @@ const INSTAGRAM_GALLERY = [
 
 export function HomePage() {
   useDocumentTitle('Happiness in Every Bite');
-  const { products } = useCatalog();
-  const [isLoadingBestsellers, setIsLoadingBestsellers] = useState(true);
+  const { products, isLoading, error } = useCatalog();
+  const [activeOffers, setActiveOffers] = useState<PublicOffer[]>([]);
+  const [offersLoading, setOffersLoading] = useState(true);
   const [contactSubmitted, setContactSubmitted] = useState(false);
 
+  // Video background state & mobile/reduced-motion safeguards
+  const prefersReducedMotion = useReducedMotion();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoReady, setVideoReady] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const [lowBandwidthMode] = useState(() => {
+    if (typeof navigator === 'undefined') return false;
+    const conn = (navigator as NavigatorWithConnection).connection;
+    if (!conn) return false;
+    return Boolean(
+      conn.saveData || conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g'
+    );
+  });
+
+  const canRenderVideo = !prefersReducedMotion && !lowBandwidthMode && !videoFailed;
+  const showActiveVideo = canRenderVideo && (videoReady || videoPlaying);
+
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setIsLoadingBestsellers(false);
-    }, 320);
-    return () => window.clearTimeout(timer);
+    if (!canRenderVideo) return;
+    const el = videoRef.current;
+    if (!el) return;
+
+    const playPromise = el.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise
+        .then(() => {
+          setVideoPlaying(true);
+        })
+        .catch(() => {
+          // Graceful static fallback when browser/mobile low-power mode blocks autoplay
+          setVideoPlaying(false);
+          setVideoFailed(true);
+        });
+    }
+  }, [canRenderVideo]);
+
+  useEffect(() => {
+    fetchPublicActiveOffers()
+      .then((rows) => setActiveOffers(rows))
+      .catch(() => setActiveOffers([]))
+      .finally(() => setOffersLoading(false));
   }, []);
 
-  const bestsellingBakes = products.filter((item) => item.isFeatured).slice(0, 3);
+  const bestsellingBakes = products
+    .filter((item) => item.isActive && !item.isArchived && item.isFeatured)
+    .slice(0, 6);
 
   const handleContactSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -167,38 +184,101 @@ export function HomePage() {
 
   return (
     <div className="space-y-20 pb-20 sm:space-y-24 sm:pb-24">
-      {/* 1. Premium Brownie Hero Banner */}
-      <section className="relative overflow-hidden border-b border-espresso/10 bg-ivory pt-8 pb-14 sm:pt-12 sm:pb-20">
-        <Container size="wide">
-          <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-            <motion.div
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              className="space-y-6 lg:col-span-6"
-            >
-              <Badge tone="caramel">
-                <Sparkles className="h-3.5 w-3.5" />
-                The Sweet Fix – Home Bakes
-              </Badge>
+      {/* 1. Full-Screen Cinematic Video Hero */}
+      <section
+        aria-label="The Sweet Fix Hero"
+        className="relative isolate flex min-h-[calc(100svh-6.5rem)] w-full items-center overflow-hidden border-b border-espresso/15 bg-espresso py-14 text-ivory sm:min-h-[calc(100svh-6.75rem)] sm:py-20 lg:min-h-[calc(100svh-7rem)] lg:py-24"
+      >
+        {/* Background Media Layer (zero layout shift via fixed inset positioning) */}
+        <div className="pointer-events-none absolute inset-0 -z-20 overflow-hidden bg-espresso">
+          {/* Static high-res fallback background always beneath video */}
+          <img
+            src="/images/hero-brownies.jpg"
+            alt="Handcrafted Belgian dark chocolate fudge brownies"
+            loading="eager"
+            decoding="async"
+            fetchPriority="high"
+            className="h-full w-full object-cover object-[center_42%] sm:object-center"
+          />
 
-              <div className="space-y-3">
-                <h1 className="font-serif text-4xl font-semibold leading-[1.08] text-espresso sm:text-5xl lg:text-6xl">
+          {/* Ambient HTML5 Video Background */}
+          {canRenderVideo && (
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              poster="/images/hero-brownies.jpg"
+              disablePictureInPicture
+              aria-hidden="true"
+              tabIndex={-1}
+              onCanPlay={() => setVideoReady(true)}
+              onPlaying={() => setVideoPlaying(true)}
+              onError={() => {
+                setVideoFailed(true);
+                setVideoReady(false);
+                setVideoPlaying(false);
+              }}
+              className={cn(
+                'absolute inset-0 h-full w-full object-cover object-[center_42%] sm:object-center transition-opacity duration-1000',
+                showActiveVideo ? 'opacity-100' : 'opacity-0'
+              )}
+            >
+              <source
+                src="/videos/brownie-background.mp4"
+                type="video/mp4"
+                onError={() => {
+                  setVideoFailed(true);
+                  setVideoReady(false);
+                  setVideoPlaying(false);
+                }}
+              />
+            </video>
+          )}
+        </div>
+
+        {/* Espresso-Brown Gradient Overlay Layers for Crisp Text Contrast */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-[#3B2A20]/82 via-[#3B2A20]/58 to-[#3B2A20]/88 sm:bg-gradient-to-r sm:from-[#3B2A20]/90 sm:via-[#3B2A20]/66 sm:to-[#3B2A20]/38"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top_right,rgba(156,118,80,0.18),transparent_55%)]"
+        />
+
+        <Container size="wide" className="relative z-10 w-full">
+          <div className="grid items-end gap-10 lg:grid-cols-12 lg:gap-12">
+            <motion.div
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              className="max-w-2xl space-y-6 lg:col-span-7"
+            >
+              <div className="inline-flex items-center gap-2 rounded-full border border-caramel/45 bg-espresso/75 px-3.5 py-1.5 text-[11px] font-semibold tracking-[0.2em] text-ivory uppercase backdrop-blur-sm">
+                <Sparkles className="h-3.5 w-3.5 text-caramel" />
+                <span>The Sweet Fix · Home Bakes</span>
+              </div>
+
+              <div className="space-y-3.5">
+                <h1 className="font-serif text-4xl font-semibold leading-[1.06] tracking-tight text-ivory drop-shadow-sm sm:text-5xl md:text-6xl lg:text-[4rem]">
                   Happiness in Every Bite.
                 </h1>
-                <p className="font-serif text-xl italic text-caramel sm:text-2xl">
-                  Your daily dose of sweet cravings.
+                <p className="font-serif text-xl italic text-linen sm:text-2xl">
+                  Freshly baked brownies, handcrafted with love.
                 </p>
               </div>
 
-              <p className="max-w-xl text-sm leading-relaxed text-espresso/80 sm:text-base">
-                Small-batch Belgian fudge brownies, brown-butter caramel blondies, and curated
-                assorted brownie boxes—baked fresh in our home kitchen with zero shortcuts.
+              <p className="max-w-xl text-sm leading-relaxed text-linen/90 sm:text-base">
+                Small-batch 70% Belgian fudge brownies, brown-butter caramel blondies, and
+                ribbon-tied assorted brownie boxes—baked fresh to order in our home kitchen.
               </p>
 
               <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
-                <Button to="/menu" variant="primary" size="lg">
-                  Shop Now
+                <Button to="/menu" variant="primary" size="lg" className="shadow-md">
+                  Order Now
                   <ArrowRight className="h-4 w-4" />
                 </Button>
                 <Button href="#bestsellers" variant="secondary" size="lg">
@@ -206,51 +286,50 @@ export function HomePage() {
                 </Button>
               </div>
 
-              <div className="grid grid-cols-3 gap-4 border-t border-espresso/12 pt-6 sm:max-w-md">
+              <div className="grid grid-cols-3 gap-4 border-t border-ivory/20 pt-6 sm:max-w-md">
                 <div>
-                  <p className="font-serif text-2xl font-semibold text-espresso">70%</p>
-                  <p className="text-xs text-espresso/70">Belgian Cocoa</p>
+                  <p className="font-serif text-xl font-semibold text-ivory sm:text-2xl">70%</p>
+                  <p className="text-[11px] text-linen/80 sm:text-xs">Belgian Cocoa</p>
                 </div>
                 <div>
-                  <p className="font-serif text-2xl font-semibold text-espresso">Small</p>
-                  <p className="text-xs text-espresso/70">Daily Batches</p>
+                  <p className="font-serif text-xl font-semibold text-ivory sm:text-2xl">Small</p>
+                  <p className="text-[11px] text-linen/80 sm:text-xs">Daily Batches</p>
                 </div>
                 <div>
-                  <p className="font-serif text-2xl font-semibold text-espresso">100%</p>
-                  <p className="text-xs text-espresso/70">Real Butter</p>
+                  <p className="font-serif text-xl font-semibold text-ivory sm:text-2xl">100%</p>
+                  <p className="text-[11px] text-linen/80 sm:text-xs">Real Butter</p>
                 </div>
               </div>
             </motion.div>
 
-            {/* Hero Photography Frame */}
+            {/* Desktop Editorial Accent Card */}
             <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.55, delay: 0.08 }}
-              className="lg:col-span-6"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+              className="hidden lg:col-span-5 lg:flex lg:justify-end"
             >
-              <div className="relative overflow-hidden rounded-3xl border border-espresso/12 bg-linen p-3 shadow-[var(--shadow-elevated)] sm:p-4">
-                <div className="relative aspect-[4/3] overflow-hidden rounded-2xl">
-                  <ImageWithSkeleton
-                    src="/images/hero-brownies.jpg"
-                    alt="Rich Belgian dark chocolate fudge brownies stacked on linen parchment"
-                    loading="eager"
-                    wrapperClassName="h-full w-full"
-                  />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-espresso/60 via-transparent to-transparent" />
-                  <div className="absolute right-4 bottom-4 left-4 flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-ivory/20 bg-espresso/85 p-4 text-ivory backdrop-blur-sm">
-                    <div>
-                      <p className="text-[10px] font-semibold tracking-[0.2em] text-caramel uppercase">
-                        Fresh Today
-                      </p>
-                      <p className="font-serif text-lg font-semibold text-ivory">
-                        Belgian 70% Dark Fudge Brownies
-                      </p>
-                    </div>
-                    <Button to="/boxes" variant="primary" size="sm">
-                      Box of 6 &amp; 12
-                    </Button>
-                  </div>
+              <div className="w-full max-w-sm space-y-4 rounded-3xl border border-ivory/20 bg-espresso/75 p-6 text-ivory shadow-[var(--shadow-elevated)] backdrop-blur-md">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold tracking-[0.2em] text-caramel uppercase">
+                    Fresh Batch Today
+                  </span>
+                  <span className="rounded-full bg-caramel/20 px-2.5 py-0.5 text-[10px] font-medium text-linen">
+                    Pre-Order Open
+                  </span>
+                </div>
+                <p className="font-serif text-2xl font-semibold text-ivory">
+                  Belgian 70% Dark Fudge &amp; Assorted Boxes
+                </p>
+                <p className="text-xs leading-relaxed text-linen/85">
+                  Crinkle-top squares and molten truffle centres packed in keepsake linen-toned gift
+                  boxes.
+                </p>
+                <div className="pt-1">
+                  <Button to="/boxes" variant="primary" size="sm" fullWidth>
+                    Shop Box of 6 &amp; 12
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
             </motion.div>
@@ -274,11 +353,17 @@ export function HomePage() {
           </div>
 
           <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
-            {isLoadingBestsellers
-              ? Array.from({ length: 3 }).map((_, idx) => <ProductCardSkeleton key={idx} />)
-              : bestsellingBakes.map((product, index) => (
-                  <ProductCard key={product.id} product={product} index={index} />
-                ))}
+            {isLoading ? (
+              Array.from({ length: 3 }).map((_, idx) => <ProductCardSkeleton key={idx} />)
+            ) : error ? (
+              <Card surface="linen" className="sm:col-span-2 lg:col-span-3 p-6 text-center text-sm text-espresso/80">
+                {error}
+              </Card>
+            ) : (
+              bestsellingBakes.map((product, index) => (
+                <ProductCard key={product.dbId} product={product} index={index} />
+              ))
+            )}
           </div>
         </Container>
       </section>
@@ -336,74 +421,111 @@ export function HomePage() {
         </Container>
       </section>
 
-      {/* 4. Special Offers */}
+      {/* 4. Special Offers (Live from Cloud Firestore, expired automatically excluded) */}
       <section id="offers" className="scroll-mt-24">
         <Container size="wide" className="space-y-10">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <SectionHeading
-              eyebrow="Opening Celebrations"
+              eyebrow="Live Promotions"
               title="Special Offers &amp; Box Perks"
-              description="Celebrate our home kitchen launch with curated box savings and thoughtful gifting extras."
+              description="Current active promotions from our home kitchen. Expired offers are automatically removed."
             />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-3">
-            {SPECIAL_OFFERS.map((offer) => {
-              const isEspresso = offer.surface === 'espresso';
-              return (
-                <Card
-                  key={offer.code}
-                  surface={offer.surface}
-                  className="flex flex-col justify-between space-y-6"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <Badge tone={isEspresso ? 'caramel' : 'linen'}>
-                        <Tag className="h-3 w-3" />
-                        {offer.badge}
-                      </Badge>
-                      <span
+          {offersLoading ? (
+            <div className="grid gap-6 lg:grid-cols-3">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <ProductCardSkeleton key={idx} />
+              ))}
+            </div>
+          ) : activeOffers.length === 0 ? (
+            <Card surface="linen" className="p-8 text-center text-sm text-espresso/75">
+              Check back soon for new festival and seasonal bakery offers, or browse our opening-offer
+              menu.
+            </Card>
+          ) : (
+            <div className="grid gap-6 lg:grid-cols-3">
+              {activeOffers.map((offer, idx) => {
+                const isEspresso = idx === 0;
+                const surface = idx === 0 ? 'espresso' : idx % 2 === 1 ? 'linen' : 'ivory';
+                return (
+                  <Card
+                    key={offer.id}
+                    surface={surface}
+                    className="flex flex-col justify-between space-y-6"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <Badge tone={isEspresso ? 'caramel' : 'linen'}>
+                          <Tag className="h-3 w-3" />
+                          {offer.badgeText}
+                        </Badge>
+                        {offer.code && (
+                          <span
+                            className={
+                              isEspresso
+                                ? 'rounded-md border border-ivory/20 px-2.5 py-0.5 font-mono text-[11px] text-linen'
+                                : 'rounded-md border border-espresso/15 bg-ivory px-2.5 py-0.5 font-mono text-[11px] text-espresso'
+                            }
+                          >
+                            {offer.code}
+                          </span>
+                        )}
+                      </div>
+                      <h3
                         className={
                           isEspresso
-                            ? 'rounded-md border border-ivory/20 px-2.5 py-0.5 font-mono text-[11px] text-linen'
-                            : 'rounded-md border border-espresso/15 bg-ivory px-2.5 py-0.5 font-mono text-[11px] text-espresso'
+                            ? 'font-serif text-2xl font-semibold text-ivory'
+                            : 'font-serif text-2xl font-semibold text-espresso'
                         }
                       >
-                        {offer.code}
-                      </span>
+                        {offer.title}
+                      </h3>
+                      <p
+                        className={
+                          isEspresso
+                            ? 'text-sm leading-relaxed text-linen/80'
+                            : 'text-sm leading-relaxed text-espresso/75'
+                        }
+                      >
+                        {offer.description}
+                      </p>
+                      {(offer.minOrderAmount > 0 || offer.endsAt || offer.freeDelivery) && (
+                        <p
+                          className={
+                            isEspresso
+                              ? 'text-[11px] text-caramel'
+                              : 'text-[11px] font-medium text-caramel'
+                          }
+                        >
+                          {[
+                            offer.minOrderAmount > 0
+                              ? `Min order ${formatCurrency(offer.minOrderAmount)}`
+                              : null,
+                            offer.freeDelivery ? 'Includes free delivery' : null,
+                            offer.endsAt
+                              ? `Valid until ${new Date(offer.endsAt).toLocaleDateString('en-IN')}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
                     </div>
-                    <h3
-                      className={
-                        isEspresso
-                          ? 'font-serif text-2xl font-semibold text-ivory'
-                          : 'font-serif text-2xl font-semibold text-espresso'
-                      }
+                    <Button
+                      to={offer.eligibleProductIds.length > 0 ? '/menu' : '/boxes'}
+                      variant={isEspresso ? 'primary' : 'secondary'}
+                      size="sm"
+                      fullWidth
                     >
-                      {offer.title}
-                    </h3>
-                    <p
-                      className={
-                        isEspresso
-                          ? 'text-sm leading-relaxed text-linen/80'
-                          : 'text-sm leading-relaxed text-espresso/75'
-                      }
-                    >
-                      {offer.description}
-                    </p>
-                  </div>
-                  <Button
-                    to={offer.to}
-                    variant={isEspresso ? 'primary' : 'secondary'}
-                    size="sm"
-                    fullWidth
-                  >
-                    {offer.ctaLabel}
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </Card>
-              );
-            })}
-          </div>
+                      Shop Eligible Bakes
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </Container>
       </section>
 
@@ -686,8 +808,8 @@ export function HomePage() {
                     Enquiry Received (Preview)
                   </h3>
                   <p className="text-sm text-espresso/75">
-                    Thank you for reaching out to The Sweet Fix – Home Bakes. Live form delivery
-                    will connect when Supabase is integrated.
+                    Thank you for reaching out to The Sweet Fix – Home Bakes. Our kitchen team
+                    responds daily between 10:00 AM and 7:00 PM.
                   </p>
                   <Button type="button" variant="secondary" onClick={() => setContactSubmitted(false)}>
                     Send Another Message

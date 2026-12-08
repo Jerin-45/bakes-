@@ -1,58 +1,118 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { MOCK_PRODUCTS } from '@/data/mockCatalog';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { firebaseConfigStatus, isFirebaseConfigured } from '@/lib/firebase';
+import {
+  archiveProductAdmin,
+  createProductAdmin,
+  deleteProductSafelyAdmin,
+  fetchActiveProducts,
+  fetchAllProductsAdmin,
+  updateProductAdmin,
+  type ProductAdminCreateInput,
+  type ProductAdminUpdateInput,
+} from '@/services/catalogService';
 import type { Product } from '@/types';
-
-const STORAGE_KEY = 'tsf_catalog_v2';
 
 interface CatalogContextValue {
   products: Product[];
-  updateProduct: (productId: string, updates: Partial<Product>) => void;
-  resetCatalog: () => void;
+  isLoading: boolean;
+  error: string | null;
+  isConfigured: boolean;
+  refreshCatalog: () => Promise<void>;
+  createProduct: (input: ProductAdminCreateInput) => Promise<Product>;
+  updateProduct: (dbId: string, updates: ProductAdminUpdateInput) => Promise<Product>;
+  archiveProduct: (dbId: string, isArchived: boolean) => Promise<Product>;
+  removeProductSafely: (dbId: string) => Promise<'archived' | 'deleted'>;
 }
 
 const CatalogContext = createContext<CatalogContextValue | null>(null);
 
-function loadInitialProducts(): Product[] {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return MOCK_PRODUCTS;
-    const parsed = JSON.parse(saved) as Product[];
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : MOCK_PRODUCTS;
-  } catch {
-    return MOCK_PRODUCTS;
-  }
-}
-
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const [products, setProducts] = useState<Product[]>(loadInitialProducts);
+  const { isAdmin } = useAuth();
+  const [products, setProducts] = useState<Product[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(isFirebaseConfigured);
+  const [error, setError] = useState<string | null>(
+    isFirebaseConfigured
+      ? null
+      : (firebaseConfigStatus.reason ??
+          'Firebase is not configured yet. Add VITE_FIREBASE_* keys to .env.local and run the Firestore seed script.')
+  );
+
+  const refreshCatalog = useCallback(async () => {
+    if (!isFirebaseConfigured) {
+      setProducts([]);
+      setIsLoading(false);
+      setError(
+        firebaseConfigStatus.reason ??
+          'Firebase is not configured yet. Add VITE_FIREBASE_* keys to .env.local and run the Firestore seed script.'
+      );
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    try {
+      const rows = isAdmin ? await fetchAllProductsAdmin() : await fetchActiveProducts();
+      setProducts(rows);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to load products from Cloud Firestore.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
-    } catch {
-      // Ignore storage quota errors in restricted environments
-    }
-  }, [products]);
+    void refreshCatalog();
+  }, [refreshCatalog]);
 
-  const updateProduct = (productId: string, updates: Partial<Product>) => {
-    setProducts((prev) =>
-      prev.map((item) => (item.id === productId ? { ...item, ...updates } : item))
-    );
+  const createProduct = async (input: ProductAdminCreateInput): Promise<Product> => {
+    const created = await createProductAdmin(input);
+    await refreshCatalog();
+    return created;
   };
 
-  const resetCatalog = () => {
-    setProducts(MOCK_PRODUCTS);
-    localStorage.removeItem(STORAGE_KEY);
+  const updateProduct = async (
+    dbId: string,
+    updates: ProductAdminUpdateInput
+  ): Promise<Product> => {
+    const updated = await updateProductAdmin(dbId, updates);
+    await refreshCatalog();
+    return updated;
+  };
+
+  const archiveProduct = async (dbId: string, isArchived: boolean): Promise<Product> => {
+    const updated = await archiveProductAdmin(dbId, isArchived);
+    await refreshCatalog();
+    return updated;
+  };
+
+  const removeProductSafely = async (dbId: string): Promise<'archived' | 'deleted'> => {
+    const outcome = await deleteProductSafelyAdmin(dbId);
+    await refreshCatalog();
+    return outcome;
   };
 
   return (
-    <CatalogContext.Provider value={{ products, updateProduct, resetCatalog }}>
+    <CatalogContext.Provider
+      value={{
+        products,
+        isLoading,
+        error,
+        isConfigured: isFirebaseConfigured,
+        refreshCatalog,
+        createProduct,
+        updateProduct,
+        archiveProduct,
+        removeProductSafely,
+      }}
+    >
       {children}
     </CatalogContext.Provider>
   );
 }
 
-// eslint-disable-next-line react-refresh/only-export-components
 export function useCatalog(): CatalogContextValue {
   const ctx = useContext(CatalogContext);
   if (!ctx) {

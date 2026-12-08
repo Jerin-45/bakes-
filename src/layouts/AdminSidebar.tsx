@@ -1,24 +1,33 @@
 import {
+  BarChart3,
+  Boxes,
   ChefHat,
   ExternalLink,
   LayoutDashboard,
   LogOut,
   Package,
+  Receipt,
   Settings,
   ShoppingCart,
+  Tag,
   Users,
   X,
 } from 'lucide-react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/common';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/cn';
 
 const ADMIN_NAV = [
-  { label: 'Overview', to: '/admin', icon: LayoutDashboard, end: true },
-  { label: 'Bakes & Boxes', to: '/admin/products', icon: Package },
-  { label: 'Orders Queue', to: '/admin/orders', icon: ShoppingCart },
-  { label: 'Customers & Inquiries', to: '/admin/customers', icon: Users },
-  { label: 'Kitchen Settings', to: '/admin/settings', icon: Settings },
+  { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
+  { label: 'Products', to: '/admin/products', icon: Package },
+  { label: 'Orders', to: '/admin/orders', icon: ShoppingCart },
+  { label: 'Offers & Coupons', to: '/admin/offers', icon: Tag },
+  { label: 'Customers', to: '/admin/customers', icon: Users },
+  { label: 'Inventory', to: '/admin/inventory', icon: Boxes },
+  { label: 'Expenses', to: '/admin/expenses', icon: Receipt },
+  { label: 'Reports', to: '/admin/reports', icon: BarChart3 },
+  { label: 'Settings', to: '/admin/settings', icon: Settings },
 ];
 
 interface AdminSidebarProps {
@@ -27,24 +36,25 @@ interface AdminSidebarProps {
 
 export function AdminSidebar({ onCloseMobile }: AdminSidebarProps) {
   const navigate = useNavigate();
+  const { signOut, user, profile } = useAuth();
 
-  const handleSignOut = () => {
-    sessionStorage.removeItem('tsf_admin_session');
+  const handleSignOut = async () => {
+    await signOut();
     onCloseMobile?.();
     navigate('/admin/login');
   };
 
   return (
-    <aside className="flex h-full flex-col justify-between bg-espresso text-ivory">
-      <div className="space-y-6 p-5">
-        <div className="flex items-center justify-between gap-2 border-b border-ivory/12 pb-5">
-          <BrandLogo to="/admin" tone="light" subtitle="Admin Portal" />
+    <aside className="flex h-full flex-col justify-between overflow-y-auto bg-espresso text-ivory">
+      <div className="space-y-5 p-5">
+        <div className="flex items-center justify-between gap-2 border-b border-ivory/12 pb-4">
+          <BrandLogo to="/admin/dashboard" tone="light" subtitle="Admin Portal" />
           {onCloseMobile && (
             <button
               type="button"
               onClick={onCloseMobile}
               aria-label="Close admin navigation"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ivory/15 text-ivory lg:hidden"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-ivory/15 text-ivory lg:hidden cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -54,10 +64,10 @@ export function AdminSidebar({ onCloseMobile }: AdminSidebarProps) {
         <div className="rounded-xl border border-ivory/10 bg-ivory/5 px-3.5 py-2.5 text-xs text-linen/80">
           <div className="flex items-center gap-2 font-medium text-ivory">
             <ChefHat className="h-4 w-4 text-caramel" />
-            <span>Home Studio Workspace</span>
+            <span className="truncate">{profile?.fullName ?? 'Authorised Admin'}</span>
           </div>
-          <p className="mt-1 text-[11px] text-linen/65">
-            Local preview mode · Supabase auth ready
+          <p className="mt-1 truncate text-[11px] text-linen/65">
+            {profile?.email ?? user?.email ?? 'Firebase Admin Session'}
           </p>
         </div>
 
@@ -68,13 +78,12 @@ export function AdminSidebar({ onCloseMobile }: AdminSidebarProps) {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.end}
                 onClick={onCloseMobile}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors',
                     isActive
-                      ? 'bg-caramel text-ink-button'
+                      ? 'bg-caramel text-ink-button shadow-xs'
                       : 'text-linen/80 hover:bg-ivory/10 hover:text-ivory'
                   )
                 }
@@ -98,11 +107,11 @@ export function AdminSidebar({ onCloseMobile }: AdminSidebarProps) {
         </NavLink>
         <button
           type="button"
-          onClick={handleSignOut}
+          onClick={() => void handleSignOut()}
           className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-linen/75 transition hover:bg-ivory/10 hover:text-ivory cursor-pointer"
         >
           <LogOut className="h-4 w-4" />
-          <span>Lock Admin Session</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </aside>

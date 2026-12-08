@@ -1,0 +1,139 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isActiveAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin' &&
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    // Authorised Administrators Collection (managed only via Firebase Console / Admin SDK)
+    // Authenticated users may read ONLY their own admins/{uid} verification document.
+    match /admins/{adminId} {
+      allow read: if isOwner(adminId);
+      allow write: if false;
+    }
+
+    // Users & Profiles (customers cannot self-assign admin role)
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isActiveAdmin();
+      allow create: if isOwner(userId)
+        && request.resource.data.role == 'customer';
+      allow update: if isActiveAdmin() || (
+        isOwner(userId)
+        && request.resource.data.role == resource.data.role
+      );
+      allow delete: if isActiveAdmin();
+
+      // Private customer shopping bag items
+      match /cartItems/{itemId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Private customer delivery addresses
+      match /addresses/{addressId} {
+        allow read, write: if isOwner(userId);
+        allow read: if isActiveAdmin();
+      }
+    }
+
+    // Public active catalog; active admins manage all
+    match /categories/{categoryId} {
+      allow read: if resource.data.isActive == true || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+
+    // Public product catalog (confidential productionCost is excluded)
+    match /products/{productId} {
+      allow read: if (resource.data.isActive == true && resource.data.isArchived == false) || isActiveAdmin();
+      allow create: if isActiveAdmin() && !('productionCost' in request.resource.data);
+      allow update: if isActiveAdmin() && (
+        !('productionCost' in request.resource.data) ||
+        request.resource.data.productionCost == null
+      );
+      allow delete: if isActiveAdmin();
+    }
+
+    // Confidential Product Production Costs (strictly admin-only)
+    match /productCosts/{productId} {
+      allow read, write: if isActiveAdmin();
+    }
+
+    // Promotions & Coupons
+    match /offers/{offerId} {
+      allow read: if resource.data.isActive == true || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if (isSignedIn() && resource.data.isActive == true) || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+
+    // Store settings & delivery zones
+    match /storeSettings/{docId} {
+      allow read: if true;
+      allow write: if isActiveAdmin();
+    }
+
+    match /deliveryZones/{zoneId} {
+      allow read: if resource.data.isActive == true || isActiveAdmin();
+      allow write: if isActiveAdmin();
+    }
+
+    // Orders: Customers read only their own orders; Cloud Functions handle creation/updates atomically
+    match /orders/{orderId} {
+      allow read: if isActiveAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Admin-only business expenses & atomic order counters
+    match /expenses/{expenseId} {
+      allow read, write: if isActiveAdmin();
+    }
+
+    match /counters/{counterId} {
+      allow read, write: if isActiveAdmin();
+    }
+
+    // Reviews
+    match /reviews/{reviewId} {
+      allow read: if resource.data.isApproved == true
+        || (isSignedIn() && resource.data.userId == request.auth.uid)
+        || isActiveAdmin();
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.isApproved == false;
+      allow update: if isActiveAdmin() || (
+        isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && resource.data.isApproved == false
+        && request.resource.data.isApproved == false
+      );
+      allow delete: if isActiveAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notifId} {
+      allow read: if isActiveAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow create, delete: if isActiveAdmin();
+    }
+  }
+}

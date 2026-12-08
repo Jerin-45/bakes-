@@ -28,3 +28,22 @@ export function calculateDiscountPercentage(
   }
   return Math.round(((originalPrice - offerPrice) / originalPrice) * 100);
 }
+
+export function calculateUnitGrossProfit(
+  offerPrice: number,
+  productionCost: number | null
+): number | null {
+  if (productionCost === null || Number.isNaN(productionCost) || productionCost < 0) {
+    return null;
+  }
+  return Math.round((offerPrice - productionCost) * 100) / 100;
+}
+
+export function calculateProfitMarginPercentage(
+  offerPrice: number,
+  productionCost: number | null
+): number | null {
+  const profit = calculateUnitGrossProfit(offerPrice, productionCost);
+  if (profit === null || offerPrice <= 0) return null;
+  return Math.round((profit / offerPrice) * 100);
+}

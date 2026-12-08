@@ -1,6 +1,6 @@
 import { Menu, ShieldCheck } from 'lucide-react';
 import { Badge, Button } from '@/components/ui';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isFirebaseConfigured } from '@/lib/firebase';
 
 interface AdminTopbarProps {
   onOpenMobileMenu: () => void;
@@ -29,9 +29,9 @@ export function AdminTopbar({ onOpenMobileMenu }: AdminTopbarProps) {
       </div>
 
       <div className="flex items-center gap-3">
-        <Badge tone={isSupabaseConfigured ? 'caramel' : 'linen'} className="hidden sm:inline-flex">
+        <Badge tone={isFirebaseConfigured ? 'caramel' : 'linen'} className="hidden sm:inline-flex">
           <ShieldCheck className="h-3.5 w-3.5" />
-          {isSupabaseConfigured ? 'Supabase Connected' : 'Local Mock Mode'}
+          {isFirebaseConfigured ? 'Firebase Connected' : 'Not Configured'}
         </Badge>
         <Button to="/" variant="secondary" size="sm">
           Storefront

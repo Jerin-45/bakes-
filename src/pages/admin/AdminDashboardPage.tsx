@@ -1,145 +1,374 @@
-import { ArrowUpRight, Flame, Package, ShoppingCart, TrendingUp } from 'lucide-react';
-import { Badge, Button, Card } from '@/components/ui';
-import { useCatalog } from '@/context/CatalogContext';
-import { MOCK_INQUIRIES, MOCK_ORDERS } from '@/data/mockOrders';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowUpRight,
+  Award,
+  CheckCircle2,
+  Clock,
+  IndianRupee,
+  Package,
+  RefreshCw,
+  ShoppingCart,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import { Badge, Button, Card, Skeleton } from '@/components/ui';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { formatCurrency } from '@/lib/formatters';
+import { formatOrderStatus } from '@/lib/orderStatus';
+import { isFirebaseConfigured } from '@/lib/firebase';
+import {
+  fetchAdminDashboardData,
+  type AdminDashboardMetrics,
+  type SalesChartPoint,
+} from '@/services/adminService';
+
+function SalesBarChart({
+  title,
+  subtitle,
+  points,
+}: {
+  title: string;
+  subtitle: string;
+  points: SalesChartPoint[];
+}) {
+  const maxRevenue = Math.max(...points.map((p) => p.revenue), 1);
+
+  return (
+    <Card surface="linen" className="space-y-5 p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h3 className="font-serif text-xl font-semibold text-espresso">{title}</h3>
+          <p className="text-xs text-espresso/70">{subtitle}</p>
+        </div>
+        <span className="text-xs font-medium text-caramel">
+          Total: {formatCurrency(points.reduce((s, p) => s + p.revenue, 0))}
+        </span>
+      </div>
+
+      <div className="overflow-x-auto pb-1">
+        <div className="flex h-48 min-w-[340px] items-end justify-between gap-2 border-b border-espresso/15 pt-4">
+          {points.map((pt) => {
+            const pct = Math.max(4, Math.round((pt.revenue / maxRevenue) * 100));
+            return (
+              <div key={pt.label} className="group flex flex-1 flex-col items-center gap-2 h-full justify-end">
+                <div className="text-[10px] font-medium text-espresso/75 opacity-0 transition group-hover:opacity-100">
+                  {formatCurrency(pt.revenue)}
+                </div>
+                <div className="flex w-full max-w-10 flex-1 items-end">
+                  <div
+                    title={`${pt.label}: ${formatCurrency(pt.revenue)} (${pt.orders} orders)`}
+                    style={{ height: `${pt.revenue === 0 ? 4 : pct}%` }}
+                    className={
+                      pt.revenue > 0
+                        ? 'w-full rounded-t-lg bg-caramel transition-all duration-300 group-hover:bg-espresso'
+                        : 'w-full rounded-t-lg bg-espresso/15'
+                    }
+                  />
+                </div>
+                <span className="text-[10px] font-medium text-espresso/75 whitespace-nowrap">
+                  {pt.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export function AdminDashboardPage() {
-  useDocumentTitle('Admin Overview');
-  const { products } = useCatalog();
+  useDocumentTitle('Admin · Dashboard');
+  const [metrics, setMetrics] = useState<AdminDashboardMetrics | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const totalPreviewRevenue = MOCK_ORDERS.reduce((sum, order) => sum + order.totalAmount, 0);
-  const activeOrders = MOCK_ORDERS.filter((o) => o.status !== 'completed').length;
+  const loadDashboard = useCallback(async () => {
+    if (!isFirebaseConfigured) {
+      setError('Firebase is not configured in .env.local.');
+      setIsLoading(false);
+      return;
+    }
 
-  const stats = [
+    setIsLoading(true);
+    setError(null);
+    try {
+      const data = await fetchAdminDashboardData();
+      setMetrics(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load dashboard metrics.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="h-32 w-full rounded-2xl" />
+          ))}
+        </div>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="h-72 w-full rounded-2xl" />
+          <Skeleton className="h-72 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !metrics) {
+    return (
+      <Card surface="linen" className="space-y-4 p-8 text-center">
+        <AlertCircle className="mx-auto h-8 w-8 text-caramel" />
+        <h2 className="font-serif text-2xl font-semibold text-espresso">
+          Unable to load dashboard data
+        </h2>
+        <p className="text-sm text-espresso/75">{error}</p>
+        <Button type="button" variant="primary" size="sm" onClick={() => void loadDashboard()}>
+          Retry
+        </Button>
+      </Card>
+    );
+  }
+
+  const kpiCards = [
     {
-      label: 'Active Bake Orders',
-      value: String(activeOrders),
-      note: '2 scheduled for today',
-      icon: ShoppingCart,
+      label: 'Total Revenue',
+      value: formatCurrency(metrics.totalRevenue),
+      note: 'Non-cancelled orders',
+      icon: IndianRupee,
     },
     {
-      label: 'Preview Order Volume',
-      value: formatCurrency(totalPreviewRevenue),
-      note: 'Across 4 sample orders',
+      label: 'Net Profit',
+      value: formatCurrency(metrics.netProfit),
+      note: `After ${formatCurrency(metrics.totalExpenses)} expenses`,
       icon: TrendingUp,
     },
     {
-      label: 'Catalog SKUs',
-      value: String(products.length),
-      note: 'Brownies, blondies & boxes',
+      label: 'Total Orders',
+      value: String(metrics.totalOrders),
+      note: 'All recorded orders',
+      icon: ShoppingCart,
+    },
+    {
+      label: 'Products Sold',
+      value: String(metrics.productsSold),
+      note: 'Total units ordered',
       icon: Package,
     },
     {
-      label: 'Custom Box Inquiries',
-      value: String(MOCK_INQUIRIES.length),
-      note: '1 awaiting reply',
-      icon: Flame,
+      label: 'Pending Orders',
+      value: String(metrics.pendingOrders),
+      note: 'Awaiting confirmation / bake',
+      icon: Clock,
+    },
+    {
+      label: 'Completed Orders',
+      value: String(metrics.completedOrders),
+      note: 'Fulfilled & delivered',
+      icon: CheckCircle2,
+    },
+    {
+      label: 'Total Customers',
+      value: String(metrics.totalCustomers),
+      note: 'Registered customer accounts',
+      icon: Users,
+    },
+    {
+      label: 'Low-Stock Products',
+      value: String(metrics.lowStockProducts.length),
+      note: 'Stock ≤ 5 or unavailable',
+      icon: AlertTriangle,
     },
   ];
 
   return (
     <div className="space-y-8">
+      {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="text-xs font-semibold tracking-[0.2em] text-caramel uppercase">
-            Daily Studio Snapshot
+            Live Firebase Telemetry
           </p>
           <h2 className="mt-1 font-serif text-3xl font-semibold text-espresso">
-            Good afternoon, Baker
+            Bakery Business Dashboard
           </h2>
         </div>
         <div className="flex flex-wrap gap-2.5">
-          <Button to="/admin/orders" variant="secondary" size="sm">
-            Manage Orders
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadDashboard()}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
           </Button>
-          <Button to="/admin/products" variant="primary" size="sm">
-            View Catalog
+          <Button to="/admin/reports" variant="primary" size="sm">
+            Financial Reports
             <ArrowUpRight className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => {
-          const Icon = stat.icon;
+      {/* 8 KPI Cards on Linen Surface */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {kpiCards.map((kpi) => {
+          const Icon = kpi.icon;
           return (
-            <Card key={stat.label} surface="ivory" className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-espresso/70">{stat.label}</span>
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-linen text-caramel">
+            <Card key={kpi.label} surface="linen" className="space-y-2.5 p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-espresso/75">{kpi.label}</span>
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-ivory text-caramel shadow-xs">
                   <Icon className="h-4 w-4" />
                 </span>
               </div>
-              <p className="font-serif text-3xl font-semibold text-espresso">{stat.value}</p>
-              <p className="text-xs text-espresso/65">{stat.note}</p>
+              <p className="font-serif text-3xl font-semibold text-espresso">{kpi.value}</p>
+              <p className="text-xs text-espresso/65">{kpi.note}</p>
             </Card>
           );
         })}
       </div>
 
-      {/* Recent Orders & Inquiries */}
+      {/* Daily & Monthly Sales Charts */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <SalesBarChart
+          title="Daily Sales (Last 7 Days)"
+          subtitle="Gross order revenue per day"
+          points={metrics.dailySales}
+        />
+        <SalesBarChart
+          title="Monthly Sales (Last 6 Months)"
+          subtitle="Gross monthly order revenue"
+          points={metrics.monthlySales}
+        />
+      </div>
+
+      {/* Recent Orders, Bestselling Products, and Low-Stock Products */}
       <div className="grid gap-6 lg:grid-cols-12">
-        <Card surface="ivory" className="space-y-4 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xl font-semibold text-espresso">Upcoming Bake Queue</h3>
-            <Button to="/admin/orders" variant="ghost" size="sm">
-              All orders
+        {/* Recent Orders */}
+        <Card surface="linen" className="space-y-4 lg:col-span-7">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-serif text-xl font-semibold text-espresso">Recent Orders</h3>
+            <Button to="/admin/orders" variant="primary" size="sm">
+              Manage Orders
             </Button>
           </div>
-          <div className="divide-y divide-espresso/10">
-            {MOCK_ORDERS.map((order) => (
-              <div
-                key={order.id}
-                className="flex flex-col justify-between gap-2 py-3.5 sm:flex-row sm:items-center"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-espresso">{order.orderNumber}</span>
-                    <span className="text-xs text-espresso/60">· {order.customerName}</span>
+
+          {metrics.recentOrders.length === 0 ? (
+            <div className="rounded-xl border border-espresso/10 bg-ivory p-6 text-center text-sm text-espresso/70">
+              No orders recorded in Cloud Firestore yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-espresso/10 rounded-xl border border-espresso/10 bg-ivory px-4">
+              {metrics.recentOrders.map((order) => (
+                <div
+                  key={order.id}
+                  className="flex flex-col justify-between gap-2 py-3.5 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-semibold text-caramel">
+                        {order.orderNumber}
+                      </span>
+                      <span className="text-sm font-medium text-espresso">
+                        {order.customerName}
+                      </span>
+                    </div>
+                    <p className="text-xs text-espresso/70">
+                      {order.items.length > 0
+                        ? order.items.map((it) => `${it.productName} × ${it.quantity}`).join(', ')
+                        : 'Order items pending'}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-xs text-espresso/75">{order.itemsSummary}</p>
+
+                  <div className="flex items-center gap-3 self-start sm:self-auto">
+                    <Badge tone={order.status === 'delivered' ? 'caramel' : 'linen'}>
+                      {formatOrderStatus(order.status)}
+                    </Badge>
+                    <span className="font-serif text-base font-semibold text-espresso">
+                      {formatCurrency(order.totalAmount)}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 self-start sm:self-auto">
-                  <Badge tone={order.status === 'baking' ? 'caramel' : 'linen'}>
-                    {order.status}
-                  </Badge>
-                  <span className="font-serif text-sm font-semibold text-espresso">
-                    {formatCurrency(order.totalAmount)}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </Card>
 
-        <Card surface="linen" className="space-y-4 lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <h3 className="font-serif text-xl font-semibold text-espresso">Gifting Inquiries</h3>
-            <Button to="/admin/customers" variant="ghost" size="sm">
-              View all
-            </Button>
-          </div>
-          <div className="space-y-3">
-            {MOCK_INQUIRIES.map((inq) => (
-              <div
-                key={inq.id}
-                className="rounded-xl border border-espresso/10 bg-ivory p-4 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-semibold text-espresso">{inq.name}</p>
-                  <Badge tone={inq.status === 'new' ? 'caramel' : 'linen'}>{inq.status}</Badge>
-                </div>
-                <p className="text-xs text-espresso/80">
-                  {inq.occasion} · {inq.boxQuantity} boxes
-                </p>
-                <p className="text-[11px] text-espresso/55">{inq.receivedAt}</p>
+        {/* Bestselling & Low-Stock Column */}
+        <div className="space-y-6 lg:col-span-5">
+          {/* Bestselling Products */}
+          <Card surface="linen" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="flex items-center gap-2 font-serif text-xl font-semibold text-espresso">
+                <Award className="h-5 w-5 text-caramel" />
+                Bestselling Products
+              </h3>
+            </div>
+            {metrics.bestsellingProducts.length === 0 ? (
+              <div className="rounded-xl border border-espresso/10 bg-ivory p-4 text-xs text-espresso/70">
+                Sales rankings will populate automatically once orders are placed.
               </div>
-            ))}
-          </div>
-        </Card>
+            ) : (
+              <div className="space-y-2.5">
+                {metrics.bestsellingProducts.map((item, idx) => (
+                  <div
+                    key={item.productName}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-espresso/10 bg-ivory px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-espresso">
+                        {idx + 1}. {item.productName}
+                      </p>
+                      <p className="text-xs text-espresso/65">{item.unitsSold} units sold</p>
+                    </div>
+                    <span className="shrink-0 font-serif text-sm font-semibold text-espresso">
+                      {formatCurrency(item.revenue)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          {/* Low-Stock Products */}
+          <Card surface="linen" className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-serif text-xl font-semibold text-espresso">Low-Stock Alerts</h3>
+              <Button to="/admin/inventory" variant="primary" size="sm">
+                Inventory
+              </Button>
+            </div>
+
+            {metrics.lowStockProducts.length === 0 ? (
+              <div className="rounded-xl border border-espresso/10 bg-ivory p-4 text-xs text-espresso/75">
+                All active products have healthy stock levels (&gt; 5 units).
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {metrics.lowStockProducts.slice(0, 5).map((prod) => (
+                  <div
+                    key={prod.dbId}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-espresso/10 bg-ivory px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-espresso">{prod.name}</p>
+                      <p className="font-mono text-[11px] text-caramel">{prod.id}</p>
+                    </div>
+                    <Badge tone="caramel">
+                      {prod.stockQuantity === 0 ? 'Out of stock' : `${prod.stockQuantity} left`}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
       </div>
     </div>
   );

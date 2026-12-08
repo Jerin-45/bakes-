@@ -26,7 +26,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
 
   const handleQuickAdd = () => {
     if (!inStock) return;
-    addItem(product.id, 1);
+    void addItem(product.dbId, 1);
     setJustAdded(true);
     window.setTimeout(() => setJustAdded(false), 1400);
   };

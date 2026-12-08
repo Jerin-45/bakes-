@@ -1,6 +1,6 @@
 import { Check, Gift } from 'lucide-react';
 import { ProductCard } from '@/components/common';
-import { Badge, Button, Card, Container, SectionHeading } from '@/components/ui';
+import { Badge, Button, Card, Container, ProductCardSkeleton, SectionHeading } from '@/components/ui';
 import { useCatalog } from '@/context/CatalogContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
@@ -24,8 +24,10 @@ const BOX_FORMATS = [
 
 export function BoxesPage() {
   useDocumentTitle('Assorted Brownie Boxes');
-  const { products } = useCatalog();
-  const boxProducts = products.filter((p) => p.category === 'assorted-boxes');
+  const { products, isLoading, error } = useCatalog();
+  const boxProducts = products.filter(
+    (p) => p.isActive && !p.isArchived && p.category === 'assorted-boxes'
+  );
 
   return (
     <div className="py-12 sm:py-16">
@@ -77,9 +79,17 @@ export function BoxesPage() {
             description="Pre-configured assortments ready for upcoming checkout integration."
           />
           <div className="grid gap-7 md:grid-cols-2">
-            {boxProducts.map((product, idx) => (
-              <ProductCard key={product.id} product={product} index={idx} />
-            ))}
+            {isLoading ? (
+              Array.from({ length: 2 }).map((_, idx) => <ProductCardSkeleton key={idx} />)
+            ) : error ? (
+              <Card surface="linen" className="md:col-span-2 p-6 text-sm text-espresso/80">
+                {error}
+              </Card>
+            ) : (
+              boxProducts.map((product, idx) => (
+                <ProductCard key={product.dbId} product={product} index={idx} />
+              ))
+            )}
           </div>
         </div>
       </Container>

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpDown, Camera, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowUpDown, Camera, Database, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { ProductCard } from '@/components/common';
-import { Badge, Button, Card, Container, SectionHeading } from '@/components/ui';
+import { Badge, Button, Card, Container, ProductCardSkeleton, SectionHeading } from '@/components/ui';
 import { useCatalog } from '@/context/CatalogContext';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { cn } from '@/lib/cn';
@@ -20,7 +20,7 @@ type AvailabilityFilter = 'all' | 'available' | 'unavailable';
 
 export function MenuPage() {
   useDocumentTitle('Product Catalogue');
-  const { products } = useCatalog();
+  const { products, isLoading, error, isConfigured, refreshCatalog } = useCatalog();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const paramCategory = searchParams.get('category');
@@ -54,6 +54,7 @@ export function MenuPage() {
     const query = searchQuery.trim().toLowerCase();
 
     const filtered = products.filter((product) => {
+      if (!product.isActive || product.isArchived) return false;
       const matchesCategory = activeCategory === 'all' || product.category === activeCategory;
       const inStock = product.isAvailable && product.stockQuantity > 0;
       const matchesAvailability =
@@ -198,7 +199,7 @@ export function MenuPage() {
             <div className="flex items-center gap-3 text-xs text-espresso/75">
               <span>
                 Showing <strong className="text-espresso">{filteredAndSortedProducts.length}</strong>{' '}
-                of {products.length} bakes
+                of {products.filter((p) => p.isActive && !p.isArchived).length} bakes
               </span>
               {hasActiveFilters && (
                 <button
@@ -213,8 +214,27 @@ export function MenuPage() {
           </div>
         </Card>
 
-        {/* Product Grid or Empty State */}
-        {filteredAndSortedProducts.length === 0 ? (
+        {/* Product Grid, Loading Skeletons, or Firebase Status */}
+        {isLoading ? (
+          <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <ProductCardSkeleton key={idx} />
+            ))}
+          </div>
+        ) : error ? (
+          <Card surface="linen" className="flex flex-col items-center py-12 text-center space-y-3">
+            <Database className="h-8 w-8 text-caramel" />
+            <h2 className="font-serif text-2xl font-semibold text-espresso">
+              {isConfigured ? 'Unable to load products' : 'Connect Firebase Database'}
+            </h2>
+            <p className="max-w-lg text-sm text-espresso/75">{error}</p>
+            {isConfigured && (
+              <Button type="button" variant="primary" size="sm" onClick={() => void refreshCatalog()}>
+                Retry Query
+              </Button>
+            )}
+          </Card>
+        ) : filteredAndSortedProducts.length === 0 ? (
           <Card surface="ivory" className="flex flex-col items-center py-14 text-center">
             <h2 className="font-serif text-2xl font-semibold text-espresso">
               No bakes match your current filters
@@ -223,7 +243,7 @@ export function MenuPage() {
               Try clearing your search term or switching availability and category filters.
             </p>
             <Button type="button" variant="primary" size="md" className="mt-6" onClick={resetAllFilters}>
-              Show All {products.length} Bakes
+              Show All {products.filter((p) => p.isActive && !p.isArchived).length} Bakes
             </Button>
           </Card>
         ) : (

@@ -4,9 +4,10 @@ import { cn } from '@/lib/cn';
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
   hint?: string;
+  error?: string | null;
 }
 
-export function Input({ label, hint, id, className, ...props }: InputProps) {
+export function Input({ label, hint, error, id, className, ...props }: InputProps) {
   const inputId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
   return (
     <div className="space-y-1.5">
@@ -17,22 +18,33 @@ export function Input({ label, hint, id, className, ...props }: InputProps) {
       )}
       <input
         id={inputId}
+        aria-invalid={Boolean(error)}
         className={cn(
-          'w-full rounded-xl border border-espresso/20 bg-ivory px-4 py-2.5 text-sm text-espresso placeholder:text-espresso/45 transition focus:border-caramel focus:outline-none focus:ring-2 focus:ring-caramel/20',
+          'w-full rounded-xl border bg-ivory px-4 py-2.5 text-sm text-espresso placeholder:text-espresso/45 transition focus:outline-none focus:ring-2',
+          error
+            ? 'border-caramel focus:border-caramel focus:ring-caramel/30'
+            : 'border-espresso/20 focus:border-caramel focus:ring-caramel/20',
           className
         )}
         {...props}
       />
-      {hint && <p className="text-xs text-espresso/60">{hint}</p>}
+      {error ? (
+        <p role="alert" className="text-xs font-medium text-caramel">
+          {error}
+        </p>
+      ) : (
+        hint && <p className="text-xs text-espresso/60">{hint}</p>
+      )}
     </div>
   );
 }
 
 interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   label?: string;
+  error?: string | null;
 }
 
-export function Textarea({ label, id, className, ...props }: TextareaProps) {
+export function Textarea({ label, error, id, className, ...props }: TextareaProps) {
   const fieldId = id ?? label?.toLowerCase().replace(/\s+/g, '-');
   return (
     <div className="space-y-1.5">
@@ -43,12 +55,21 @@ export function Textarea({ label, id, className, ...props }: TextareaProps) {
       )}
       <textarea
         id={fieldId}
+        aria-invalid={Boolean(error)}
         className={cn(
-          'w-full rounded-xl border border-espresso/20 bg-ivory px-4 py-2.5 text-sm text-espresso placeholder:text-espresso/45 transition focus:border-caramel focus:outline-none focus:ring-2 focus:ring-caramel/20',
+          'w-full rounded-xl border bg-ivory px-4 py-2.5 text-sm text-espresso placeholder:text-espresso/45 transition focus:outline-none focus:ring-2',
+          error
+            ? 'border-caramel focus:border-caramel focus:ring-caramel/30'
+            : 'border-espresso/20 focus:border-caramel focus:ring-caramel/20',
           className
         )}
         {...props}
       />
+      {error && (
+        <p role="alert" className="text-xs font-medium text-caramel">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
