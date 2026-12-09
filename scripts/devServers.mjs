@@ -1,9 +1,7 @@
 import { spawn } from 'node:child_process';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const viteBin = path.join(rootDir, 'node_modules', 'vite', 'bin', 'vite.js');
+const isWin = process.platform === 'win32';
+const npmBin = isWin ? 'npm.cmd' : 'npm';
 
 console.log('\n======================================================');
 console.log('  The Sweet Fix – Home Bakes (Local Development)');
@@ -11,14 +9,15 @@ console.log('  Storefront   -> http://localhost:5173/');
 console.log('  Admin Portal -> http://localhost:5174/');
 console.log('======================================================\n');
 
-const storefrontProc = spawn(process.execPath, [viteBin], {
-  cwd: path.join(rootDir, 'apps', 'storefront'),
+const storefrontProc = spawn(npmBin, ['run', 'dev:storefront'], {
   stdio: 'inherit',
+  shell: isWin,
 });
 
-const adminProc = spawn(process.execPath, [viteBin], {
-  cwd: path.join(rootDir, 'apps', 'admin'),
+
+const adminProc = spawn(npmBin, ['run', 'dev:admin'], {
   stdio: 'inherit',
+  shell: isWin,
 });
 
 function shutdown(signal) {
