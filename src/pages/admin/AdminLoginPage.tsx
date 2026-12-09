@@ -9,7 +9,7 @@ import { firebaseConfigStatus, isFirebaseConfigured } from '@/lib/firebase';
 import { validateEmail } from '@/lib/validation';
 
 export function AdminLoginPage() {
-  useDocumentTitle('Admin Sign In');
+  useDocumentTitle('Admin Sign In', { noIndex: true });
   const navigate = useNavigate();
   const location = useLocation();
   const { user, isAdmin, isLoading, signInAdminWithPassword, signOut } = useAuth();

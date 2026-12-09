@@ -1,4 +1,4 @@
-import { Instagram, Mail, MapPin, ShieldCheck } from 'lucide-react';
+import { Instagram, Mail, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BrandLogo } from '@/components/common';
 import { Container } from '@/components/ui';
@@ -82,12 +82,8 @@ export function StorefrontFooter() {
                 </Link>
               </li>
               <li>
-                <Link
-                  to="/admin"
-                  className="inline-flex items-center gap-1.5 text-caramel transition hover:text-linen"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Admin Dashboard Portal
+                <Link to="/profile" className="transition hover:text-caramel">
+                  Your Account Profile
                 </Link>
               </li>
             </ul>

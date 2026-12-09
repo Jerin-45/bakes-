@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Outlet } from 'react-router-dom';
 import { AdminSidebar } from './AdminSidebar';
@@ -6,6 +6,29 @@ import { AdminTopbar } from './AdminTopbar';
 
 export function AdminLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Discourage search engine indexing across all admin portal views
+  useEffect(() => {
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const created = !meta;
+    const previous = meta?.getAttribute('content') ?? null;
+
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'robots';
+      document.head.appendChild(meta);
+    }
+    meta.content = 'noindex, nofollow, noarchive';
+
+    return () => {
+      if (!meta) return;
+      if (created) {
+        meta.remove();
+      } else if (previous !== null) {
+        meta.content = previous;
+      }
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen bg-ivory text-espresso">

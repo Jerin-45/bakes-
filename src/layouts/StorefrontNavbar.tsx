@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Lock, LogIn, LogOut, ShoppingBag, Sparkles, User, X } from 'lucide-react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import {
+  LogIn,
+  LogOut,
+  Menu,
+  ShoppingBag,
+  Sparkles,
+  User,
+  X,
+} from 'lucide-react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { BrandLogo } from '@/components/common';
 import { Button, Container } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
@@ -19,10 +27,16 @@ const DESKTOP_NAV_LINKS = [
 
 export function StorefrontNavbar() {
   const [showAnnouncement, setShowAnnouncement] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [headlineOffer, setHeadlineOffer] = useState<PublicOffer | null>(null);
   const navigate = useNavigate();
-  const { user, isAdmin, signOut } = useAuth();
+  const location = useLocation();
+  const { user, signOut } = useAuth();
   const { totalItems } = useCart();
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     fetchPublicActiveOffers()
@@ -36,6 +50,7 @@ export function StorefrontNavbar() {
 
   const handleSignOut = async () => {
     await signOut();
+    setMobileMenuOpen(false);
     navigate('/');
   };
 
@@ -79,8 +94,11 @@ export function StorefrontNavbar() {
         <div className="flex h-16 items-center justify-between gap-4 sm:h-18">
           <BrandLogo to="/" />
 
-          {/* Desktop Horizontal Links */}
-          <nav aria-label="Primary Storefront Navigation" className="hidden items-center gap-6 lg:flex">
+          {/* Desktop & Laptop Horizontal Links */}
+          <nav
+            aria-label="Primary Storefront Navigation"
+            className="hidden items-center gap-6 xl:gap-7 lg:flex"
+          >
             {DESKTOP_NAV_LINKS.map((item) => (
               <NavLink
                 key={item.to}
@@ -101,35 +119,34 @@ export function StorefrontNavbar() {
           </nav>
 
           {/* Desktop Auth & Cart Actions */}
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-2.5 lg:flex">
             {user ? (
               <>
                 <Button to="/profile" variant="ghost" size="sm" aria-label="Customer Profile">
                   <User className="h-4 w-4" />
                   Profile
                 </Button>
-                {isAdmin && (
-                  <Button to="/admin" variant="outline" size="sm">
-                    <Lock className="h-3.5 w-3.5" />
-                    Admin
-                  </Button>
-                )}
                 <Button to="/cart" variant="primary" size="sm">
                   <ShoppingBag className="h-4 w-4" />
                   Cart ({totalItems})
                 </Button>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                   size="sm"
-                  aria-label="Sign out"
+                  aria-label="Log out"
                   onClick={() => void handleSignOut()}
                 >
                   <LogOut className="h-4 w-4" />
+                  Logout
                 </Button>
               </>
             ) : (
               <>
+                <Button to="/cart" variant="ghost" size="sm" aria-label="View Cart">
+                  <ShoppingBag className="h-4 w-4" />
+                  Cart ({totalItems})
+                </Button>
                 <Button to="/login" variant="ghost" size="sm">
                   <LogIn className="h-4 w-4" />
                   Sign In
@@ -137,30 +154,130 @@ export function StorefrontNavbar() {
                 <Button to="/register" variant="primary" size="sm">
                   Register
                 </Button>
-                <Button to="/admin" variant="outline" size="sm" aria-label="Admin Portal">
-                  <Lock className="h-3.5 w-3.5" />
-                </Button>
               </>
             )}
           </div>
 
-          {/* Mobile Top Quick Actions (Bottom nav handles Home, Shop, Cart, Orders, Profile) */}
-          <div className="flex items-center gap-2 lg:hidden">
+          {/* Mobile & Tablet Top Quick Actions + Hamburger Toggle */}
+          <div className="flex shrink-0 items-center gap-2 lg:hidden">
+            <Link
+              to="/cart"
+              aria-label={`Shopping cart with ${totalItems} items`}
+              className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-espresso/15 bg-linen/70 text-espresso transition hover:bg-linen"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              {totalItems > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-caramel px-1 text-[10px] font-semibold text-ink-button">
+                  {totalItems}
+                </span>
+              )}
+            </Link>
+
             {user ? (
-              <Button to="/boxes" variant="secondary" size="sm">
-                Boxes
+              <Button to="/profile" variant="secondary" size="sm" className="hidden sm:inline-flex">
+                <User className="h-3.5 w-3.5" />
+                Profile
               </Button>
             ) : (
               <Button to="/login" variant="primary" size="sm">
                 Sign In
               </Button>
             )}
-            <Button to="/admin" variant="ghost" size="sm" aria-label="Admin Portal">
-              <Lock className="h-4 w-4" />
-            </Button>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-espresso/15 bg-ivory text-espresso transition hover:bg-linen cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
           </div>
         </div>
       </Container>
+
+      {/* Mobile & Tablet Hamburger Drawer */}
+      {mobileMenuOpen && (
+        <div className="border-t border-espresso/10 bg-ivory lg:hidden">
+          <Container size="wide" className="space-y-4 py-4">
+            <nav aria-label="Mobile Storefront Menu" className="grid gap-1 sm:grid-cols-2">
+              {DESKTOP_NAV_LINKS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-linen text-espresso'
+                        : 'text-espresso/80 hover:bg-linen/60 hover:text-espresso'
+                    )
+                  }
+                >
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="flex flex-wrap items-center gap-2.5 border-t border-espresso/10 pt-3">
+              {user ? (
+                <>
+                  <Button
+                    to="/profile"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <User className="h-4 w-4" />
+                    Profile
+                  </Button>
+                  <Button
+                    to="/cart"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <ShoppingBag className="h-4 w-4" />
+                    Cart ({totalItems})
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleSignOut()}
+                  >
+                    <LogOut className="h-4 w-4" />
+                    Logout
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    to="/login"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <LogIn className="h-4 w-4" />
+                    Sign In
+                  </Button>
+                  <Button
+                    to="/register"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Register
+                  </Button>
+                </>
+              )}
+            </div>
+          </Container>
+        </div>
+      )}
     </header>
   );
 }

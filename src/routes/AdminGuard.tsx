@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Skeleton } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
 /**
  * Route guard protecting /admin/* routes.
@@ -8,6 +9,7 @@ import { useAuth } from '@/context/AuthContext';
  * in Cloud Firestore at admins/{uid} (role === 'admin' && active === true).
  */
 export function AdminGuard() {
+  useDocumentTitle('Admin Portal', { noIndex: true });
   const location = useLocation();
   const { user, isAdmin, isLoading } = useAuth();
 
