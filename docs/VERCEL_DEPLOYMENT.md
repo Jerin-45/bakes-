@@ -1,24 +1,23 @@
-# Vercel Dual-Project Monorepo Deployment Guide
+# Vercel Deployment Guide — The Sweet Fix – Home Bakes
 
-**The Sweet Fix – Home Bakes** deploys both applications from the **`Jerin-45/bakes-`** GitHub repository as two independent Vercel projects sharing Firebase project **`sweet-fix-home-bakes`**.
+The customer storefront and admin portal are deployed together as **one Vite SPA** on Vercel (`https://sweet-fix-home-bakes.vercel.app/`) connected to **`Jerin-45/bakes-`** and Firebase project **`sweet-fix-home-bakes`**.
 
-Shared root [`vercel.json`](vercel.json) sets `"framework": "vite"` and SPA `rewrites` without overriding `buildCommand` or `outputDirectory`, so each Vercel project uses its own build command and output directory independently.
+Root [`vercel.json`](../vercel.json) configures `"framework": "vite"`, `"buildCommand": "npm run build"`, `"outputDirectory": "dist"`, SPA `"rewrites"` (preventing 404s on `/about`, `/admin`, `/admin/login`, `/admin/dashboard`), and `X-Robots-Tag: noindex, nofollow, noarchive` on `/admin/(.*)`.
 
 ---
 
-## 1. Customer Storefront (`sweet-fix-home-bakes.vercel.app`)
-
-In **Vercel Project → Settings → Build & Deployment**:
+## Vercel Project Settings
 
 | Setting | Value |
 | --- | --- |
 | **Root Directory** | `.` *(Repository Root)* |
 | **Framework Preset** | `Vite` |
 | **Install Command** | `npm install` |
-| **Build Command** | `npm run build` *(default)* |
-| **Output Directory** | `dist` *(Vite default or Override ON → `dist`)* |
+| **Build Command** | `npm run build` |
+| **Output Directory** | `dist` |
 
 ### Environment Variables
+Add these in **Vercel Project → Settings → Environment Variables**:
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN` (`sweet-fix-home-bakes.firebaseapp.com`)
 - `VITE_FIREBASE_PROJECT_ID` (`sweet-fix-home-bakes`)
@@ -31,25 +30,5 @@ In **Vercel Project → Settings → Build & Deployment**:
 
 ---
 
-## 2. Admin Portal (`sweet-fix-admin`)
-
-In **Vercel Project → Settings → Build & Deployment**:
-
-| Setting | Value |
-| --- | --- |
-| **Root Directory** | `.` *(Repository Root)* |
-| **Framework Preset** | `Vite` |
-| **Install Command** | `npm install` |
-| **Build Command** | **Override ON** → `npm run build:admin` |
-| **Output Directory** | **Override ON** → `dist-admin` |
-
-### Environment Variables
-Add the same `VITE_FIREBASE_*` keys plus:
-- `VITE_STOREFRONT_URL` = `https://sweet-fix-home-bakes.vercel.app`
-
----
-
-## 3. Firebase Authorized Domains
-In **Firebase Console → Authentication → Settings → Authorized domains**, ensure both Vercel domains are listed:
-- `sweet-fix-home-bakes.vercel.app`
-- `sweet-fix-admin.vercel.app`
+## Firebase Authorized Domains
+Ensure your live domain (`sweet-fix-home-bakes.vercel.app`) is added under **Firebase Console → Authentication → Settings → Authorized domains**.

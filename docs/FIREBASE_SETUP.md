@@ -1,6 +1,6 @@
-# Firebase Setup & Migration Guide — The Sweet Fix – Home Bakes
+# Firebase Setup Guide — The Sweet Fix – Home Bakes
 
-All previous Supabase SQL migrations (`001` through `009`) have been backed up under [`backups/supabase-migrations/`](backups/supabase-migrations).
+Complete setup checklist for connecting the website to your Firebase project (**Authentication**, **Cloud Firestore**, **Firebase Storage**, and **Cloud Functions**).
 
 ---
 
