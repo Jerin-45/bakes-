@@ -2,19 +2,21 @@
 
 **The Sweet Fix – Home Bakes** deploys both applications from the **`Jerin-45/bakes-`** GitHub repository as two independent Vercel projects sharing Firebase project **`sweet-fix-home-bakes`**.
 
-Shared root [`vercel.json`](vercel.json) provides clean SPA routing (`rewrites`) without setting `buildCommand` or `outputDirectory`, so each Vercel project uses its own build command and output directory independently.
+Shared root [`vercel.json`](vercel.json) sets `"framework": "vite"` and SPA `rewrites` without overriding `buildCommand` or `outputDirectory`, so each Vercel project uses its own build command and output directory independently.
 
 ---
 
 ## 1. Customer Storefront (`sweet-fix-home-bakes.vercel.app`)
+
+In **Vercel Project → Settings → Build & Deployment**:
 
 | Setting | Value |
 | --- | --- |
 | **Root Directory** | `.` *(Repository Root)* |
 | **Framework Preset** | `Vite` |
 | **Install Command** | `npm install` |
-| **Build Command** | `npm run build` |
-| **Output Directory** | `dist` |
+| **Build Command** | `npm run build` *(default)* |
+| **Output Directory** | `dist` *(Vite default or Override ON → `dist`)* |
 
 ### Environment Variables
 - `VITE_FIREBASE_API_KEY`
@@ -31,13 +33,15 @@ Shared root [`vercel.json`](vercel.json) provides clean SPA routing (`rewrites`)
 
 ## 2. Admin Portal (`sweet-fix-admin`)
 
+In **Vercel Project → Settings → Build & Deployment**:
+
 | Setting | Value |
 | --- | --- |
 | **Root Directory** | `.` *(Repository Root)* |
 | **Framework Preset** | `Vite` |
 | **Install Command** | `npm install` |
-| **Build Command** | `npm run build:admin` |
-| **Output Directory** | `dist-admin` |
+| **Build Command** | **Override ON** → `npm run build:admin` |
+| **Output Directory** | **Override ON** → `dist-admin` |
 
 ### Environment Variables
 Add the same `VITE_FIREBASE_*` keys plus:
