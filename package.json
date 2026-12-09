@@ -9,9 +9,10 @@
   "scripts": {
     "dev:storefront": "npm run dev --workspace=@sweet-fix/storefront",
     "dev:admin": "npm run dev --workspace=@sweet-fix/admin",
-    "build:storefront": "npm run build --workspace=@sweet-fix/storefront",
-    "build:admin": "npm run build --workspace=@sweet-fix/admin",
-    "build": "npm run build:storefront && npm run build:admin",
+    "build": "npm run build:storefront",
+    "build:storefront": "npm run build --workspace=@sweet-fix/storefront && node scripts/verifyBuildOutput.mjs dist",
+    "build:admin": "npm run build --workspace=@sweet-fix/admin && node scripts/verifyBuildOutput.mjs dist-admin",
+    "build:all": "npm run build:storefront && npm run build:admin",
     "lint": "npm run lint --workspace=@sweet-fix/storefront && npm run lint --workspace=@sweet-fix/admin"
   },
   "dependencies": {

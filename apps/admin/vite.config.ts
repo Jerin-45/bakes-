@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -25,18 +26,23 @@ function resolveSharedDeps(): Plugin {
   };
 }
 
+const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 const localEnvPath = fileURLToPath(new URL('./.env.local', import.meta.url));
-const rootEnvDir = fileURLToPath(new URL('../..', import.meta.url));
 const appEnvDir = fileURLToPath(new URL('.', import.meta.url));
+const outDir = path.resolve(repoRoot, 'dist-admin');
 
 export default defineConfig({
   plugins: [resolveSharedDeps(), react(), tailwindcss()],
-  envDir: fs.existsSync(localEnvPath) ? appEnvDir : rootEnvDir,
+  envDir: fs.existsSync(localEnvPath) ? appEnvDir : repoRoot,
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
       '@shared': fileURLToPath(new URL('../../shared', import.meta.url)),
     },
+  },
+  build: {
+    outDir,
+    emptyOutDir: true,
   },
   server: {
     port: 5174,

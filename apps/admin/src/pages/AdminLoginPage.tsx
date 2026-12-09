@@ -9,7 +9,7 @@ import { firebaseConfigStatus, isFirebaseConfigured } from '@shared/lib/firebase
 import { validateEmail } from '@shared/lib/validation';
 
 const STOREFRONT_URL =
-  import.meta.env.VITE_STOREFRONT_URL?.trim() || 'https://sweet-fix.vercel.app';
+  import.meta.env.VITE_STOREFRONT_URL?.trim() || 'https://sweet-fix-home-bakes.vercel.app';
 
 export function AdminLoginPage() {
   useDocumentTitle('Admin Sign In', { noIndex: true });

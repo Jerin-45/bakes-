@@ -2,7 +2,7 @@ import { ExternalLink, Menu } from 'lucide-react';
 import { Button } from '@shared/components/ui';
 
 const STOREFRONT_URL =
-  import.meta.env.VITE_STOREFRONT_URL?.trim() || 'https://sweet-fix.vercel.app';
+  import.meta.env.VITE_STOREFRONT_URL?.trim() || 'https://sweet-fix-home-bakes.vercel.app';
 
 interface AdminTopbarProps {
   onOpenMobileMenu: () => void;
