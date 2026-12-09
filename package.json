@@ -1,13 +1,18 @@
 {
-  "name": "the-sweet-fix-home-bakes",
+  "name": "the-sweet-fix-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview"
+    "dev:storefront": "npm run dev --workspace=@sweet-fix/storefront",
+    "dev:admin": "npm run dev --workspace=@sweet-fix/admin",
+    "build:storefront": "npm run build --workspace=@sweet-fix/storefront",
+    "build:admin": "npm run build --workspace=@sweet-fix/admin",
+    "build": "npm run build:storefront && npm run build:admin",
+    "lint": "npm run lint --workspace=@sweet-fix/storefront && npm run lint --workspace=@sweet-fix/admin"
   },
   "dependencies": {
     "firebase": "^13.4.0",

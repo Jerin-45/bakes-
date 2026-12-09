@@ -15,3 +15,6 @@ dist-ssr
 .DS_Store
 Thumbs.db
 *.local
+
+# Local migration backup snapshot
+backups/pre-monorepo
